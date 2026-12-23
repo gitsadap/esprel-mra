@@ -219,6 +219,12 @@ table.tbl{width:100%;border-collapse:collapse;background:#fff;font-size:.93rem}
 .item.st-zero{border-left:5px solid #d64545}
 .item.st-na{border-left:5px solid #9aa3b5}
 .item.st-none{border-left:5px solid #d5dae6}
+/* พื้นหลังตามคำตอบ ดูง่ายทั้งหน้า */
+.item.st-full{background:#f1faf4}
+.item.st-zero{background:#fdf2f2}
+.item.st-part{background:#fff7ec}
+.item.st-na{background:#f4f5f8}
+.item.st-full .sbtn:not(.on),.item.st-zero .sbtn:not(.on),.item.st-na .sbtn:not(.on){background:rgba(255,255,255,.75)}
 .item.carried{background:linear-gradient(0deg,#fff,#fff),#fff;border-style:dashed}
 .item.flash-save{box-shadow:0 0 0 3px rgba(34,160,91,.25)}
 .item-top{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"txt scores" "foot scores";column-gap:14px;row-gap:2px;align-items:start}

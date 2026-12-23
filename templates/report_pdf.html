@@ -66,6 +66,7 @@ tr.tot td{background:var(--navy);color:#fff;font-weight:700}
 .elhead .p{font-weight:700}
 .none{color:var(--good);font-weight:600;padding:2px 12px 6px}
 .f{border:1px solid var(--line);border-left:4px solid var(--nc);border-radius:10px;padding:8px 12px;margin:6px 0}
+.esum{white-space:pre-wrap;margin:4px 0 8px;padding:8px 10px;border-radius:8px;background:#f6f8fc;font-size:10pt}
 .f.OBS{border-left-color:var(--obs)}.f.SUG{border-left-color:var(--sug)}
 .f .top{display:flex;gap:8px;align-items:baseline}
 .tag{display:inline-block;padding:0 7px;border-radius:5px;color:#fff;font-size:8pt;font-weight:700}
@@ -178,7 +179,8 @@ tr.tot td{background:var(--navy);color:#fff;font-weight:700}
   <h2 style="margin-top:0">ข้อเสนอแนะของการตรวจประเมิน</h2>
   {% for e in d.elements %}{% set l = 'good' if e.pct >= 90 else ('ok' if e.pct >= 75 else ('warn' if e.pct >= 50 else 'bad')) %}
   <div class="elhead avoid"><span class="no">{{ e.no }}</span><span class="t">องค์ประกอบที่ {{ e.no }} {{ e.title }}</span><span class="p lv-{{ l }}">{{ '%.2f'|format(e.pct) }}%</span></div>
-  {% if not e.findings %}<div class="none">✓ ไม่มีข้อเสนอแนะ</div>
+  {% if e.summary %}<div class="esum avoid"><b>สรุป/ข้อเสนอแนะภาพรวม:</b> {{ e.summary }}</div>{% endif %}
+  {% if not e.findings %}{% if not e.summary %}<div class="none">✓ ไม่มีข้อเสนอแนะ</div>{% endif %}
   {% else %}
     {% for f in e.findings %}
     <div class="f {{ f.ftype }} avoid">

@@ -111,7 +111,9 @@
                 {% if n._opts %}<span class="parent">รูปแบบ: {{ n._opts|join(' / ') }}</span>{% endif %}
               </div>
               <div class="scores">
-                {% for v in range(0, n.max + 1) %}
+                {# ตามคู่มือการประเมินฯ: ได้คะแนนเต็มหรือ 0 เท่านั้น (ข้อ 2 คะแนน ไม่มีปุ่ม 1)
+                   คะแนนบางส่วนที่บันทึกไว้ก่อนแล้วยังแสดงให้เห็นและเปลี่ยนได้ #}
+                {% for v in range(0, n.max + 1) if v in (0, n.max) or score == v|string %}
                 <button class="sbtn {{ vclass(v|string, n.max) }} {{ 'on' if score == v|string }}" data-v="{{ v }}" {{ 'disabled' if not can }}>{{ v }}</button>
                 {% endfor %}
                 <button class="sbtn na v-na {{ 'on' if score == 'NA' }}" data-v="NA" {{ 'disabled' if not can }} title="ไม่เกี่ยวข้อง">NA</button>
@@ -186,7 +188,7 @@
 </div>
 
 <div class="card" style="margin-top:10px">
-  <h3>สรุปภาพรวมองค์ประกอบที่ {{ el.no }} <small>(แสดงในสรุปประชุมปิด)</small></h3>
+  <h3>สรุปภาพรวม / ข้อเสนอแนะองค์ประกอบที่ {{ el.no }} <small>(แสดงในสรุปประชุมปิดและในรายงาน)</small></h3>
   <textarea id="elsummary" placeholder="เช่น จุดเด่น/ประเด็นสำคัญที่ต้องแจ้งในที่ประชุมปิด" {{ 'disabled' if not editable }}>{{ sd.summary if sd and sd.summary else '' }}</textarea>
 </div>
 
@@ -231,5 +233,5 @@ const CFG = {
   ftypes: {{ FTYPES|tojson }}
 };
 </script>
-<script src="{{ url_for('static', filename='js/assess.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/assess.js') }}?v=4"></script>
 {% endblock %}

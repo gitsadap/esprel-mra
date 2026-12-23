@@ -65,11 +65,16 @@ def build_report_data(a, rnd, with_photos=False):
             if n["kind"] != "item":
                 continue
             r = resp.get(n["id"])
-            if r and r["ftype"] in FTYPES and (r["comment"] or "").strip():
+            if not r:
+                continue
+            comment = (r["comment"] or "").strip()
+            ftype = r["ftype"] if r["ftype"] in FTYPES else ("SUG" if comment else None)   # มีข้อความแต่ไม่ได้เลือกประเภท = ข้อเสนอแนะ
+            if ftype:
                 it = ITEMS[n["id"]]
                 findings.append({"id": n["id"], "ref": it["ref"], "label": it["label"], "text": it["text"],
-                                 "ftype": r["ftype"], "ftype_th": FTYPES[r["ftype"]]["th"],
-                                 "comment": r["comment"].strip(), "score": r["score"], "max": n["max"],
+                                 "ftype": ftype, "ftype_th": FTYPES[ftype]["th"],
+                                 # ไม่ได้เขียนรายละเอียด → ใช้ชื่อข้อในเกณฑ์แทน (ไม่ให้ข้อค้นพบหายจากรายงาน)
+                                 "comment": comment or it["label"], "score": r["score"], "max": n["max"],
                                  "photos": atts.get(("finding", rnd, n["id"]), [])})
         el_summary = get_db().execute("SELECT summary FROM element_status WHERE audit_id=? AND round=? AND element=?",
                                       (a["id"], rnd, e["no"])).fetchone()
@@ -512,8 +517,16 @@ def build_docx(a, rnd):
     _para(doc, "ข้อเสนอแนะของการตรวจประเมิน", bold=True, space_after=2)
     for e in d["elements"]:
         _para(doc, f"องค์ประกอบที่ {e['no']} {e['title']}", bold=True).paragraph_format.keep_with_next = True
+        if e["summary"]:
+            p = _para(doc, "", space_after=4)
+            _run_font(p.add_run("สรุป/ข้อเสนอแนะภาพรวม: "), bold=True)
+            _run_font(p.add_run(e["summary"].strip()))
+            p.paragraph_format.keep_with_next = bool(e["findings"])
         if not e["findings"]:
-            _para(doc, "ไม่มีข้อเสนอแนะ", bold=True, underline=True, space_after=8)
+            if not e["summary"]:
+                _para(doc, "ไม่มีข้อเสนอแนะ", bold=True, underline=True, space_after=8)
+            else:
+                _para(doc, space_after=4)
             continue
         _para(doc, "มีข้อเสนอแนะและให้ปรับปรุงแก้ไขดังนี้", bold=True, underline=True, space_after=2).paragraph_format.keep_with_next = True
         t = doc.add_table(rows=1, cols=3)

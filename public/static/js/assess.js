@@ -78,7 +78,7 @@
     const tg = $('.f-toggle', el);
     const tag = it.ftype ? `<span class="tag ${it.ftype}">${CFG.ftypes[it.ftype].short}</span>` : '';
     tg.innerHTML = tag + `<span class="ftl">${(it.ftype || it.comment) ? 'ข้อค้นพบ' : '+ ข้อค้นพบ / ความเห็น'}</span>`;
-    $$('[data-fu] button', el).forEach(b => b.classList.toggle('on', b.dataset.f === (it.followup || '')));
+    $$('.seg[data-fu] button', el).forEach(b => b.classList.toggle('on', b.dataset.f === (it.followup || '')));
   }
 
   function lvl(p) { return p >= 90 ? 'good' : p >= 75 ? 'ok' : p >= 50 ? 'warn' : 'bad'; }
@@ -197,8 +197,8 @@
         ta.focus();
       }));
       // follow-up (round 2)
-      $$('[data-fu] button', item).forEach(b => b.addEventListener('click', () => {
-        $$('[data-fu] button', item).forEach(x => x.classList.toggle('on', x === b));
+      $$('.seg[data-fu] button', item).forEach(b => b.addEventListener('click', () => {
+        $$('.seg[data-fu] button', item).forEach(x => x.classList.toggle('on', x === b));
         const d = { followup: b.dataset.f, confirm: true };
         if (b.dataset.f === 'resolved' && item.dataset.score !== 'NA' && (item.dataset.score === '' || +item.dataset.score < max)) {
           d.score = String(max);  // แก้ไขแล้ว -> เสนอคะแนนเต็มอัตโนมัติ (ปรับได้)

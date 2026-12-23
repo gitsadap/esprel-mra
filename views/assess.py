@@ -105,8 +105,8 @@ def register(app):
                     v = int(s)
                 except (TypeError, ValueError):
                     return jsonify(ok=False, error="คะแนนไม่ถูกต้อง"), 400
-                if v < 0 or v > it["max"]:
-                    return jsonify(ok=False, error="คะแนนเกินคะแนนเต็ม"), 400
+                if v not in (0, it["max"]):
+                    return jsonify(ok=False, error=f"ข้อนี้ให้ได้ 0 หรือ {it['max']} คะแนนเท่านั้น"), 400
                 vals["score"] = str(v)
             vals["carried"] = 0
         if "ftype" in data:
