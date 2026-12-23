@@ -105,3 +105,6 @@ PUBLIC_APPLY_PER_HOUR = int(env("PUBLIC_APPLY_PER_HOUR", "10"))
 SECRET_KEY = env("SECRET_KEY")
 ADMIN_INITIAL_PASSWORD = env("ADMIN_INITIAL_PASSWORD", "admin1234")
 SEED_DEMO_USERS = env("SEED_DEMO_USERS", "0" if DATABASE_URL else "1") == "1"
+
+# บันทึกคำขอที่ใช้เวลานานกว่านี้ (มิลลิวินาที) ลง log — ดูได้ที่ Vercel → Logs
+SLOW_REQUEST_MS = int(env("SLOW_REQUEST_MS", "1500"))

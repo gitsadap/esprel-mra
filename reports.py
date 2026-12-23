@@ -159,7 +159,7 @@ def radar_png(values_list, size=900):
     d = ImageDraw.Draw(img, "RGBA")
     cx = cy = size / 2
     r = size / 2 - 90
-    fp = os.path.join(BASE, "static", "fonts", "ttf", "IBMPlexSansThai-700.ttf")
+    fp = os.path.join(BASE, "assets", "fonts", "ttf", "IBMPlexSansThai-700.ttf")
     try:
         f_lbl = ImageFont.truetype(fp, 34)
         f_tick = ImageFont.truetype(fp, 22)
@@ -560,7 +560,7 @@ def build_docx(a, rnd):
             _run_font(p.add_run(txt))
         if rnd == 1:
             qr = s.get("qr_image")
-            qimg = os.path.join(BASE, "static", "img", "qr_default.png")
+            qimg = os.path.join(BASE, "assets", "img", "qr_default.png")
             if qr:
                 try:
                     qimg = io.BytesIO(storage.load(qr))

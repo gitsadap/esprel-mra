@@ -195,10 +195,11 @@ def register(app):
         path = dbm.get_setting("qr_image")
         if path:
             try:
-                return Response(storage.load(path), mimetype="image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png")
+                return Response(storage.load(path), mimetype="image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png",
+                                headers={"Cache-Control": "public, max-age=3600"})
             except Exception:  # noqa
                 pass
-        return send_from_directory(os.path.join(BASE, "static", "img"), "qr_default.png")
+        return send_from_directory(os.path.join(BASE, "assets", "img"), "qr_default.png", max_age=86400)
 
     @app.route("/healthz")
     def healthz():

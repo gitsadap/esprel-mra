@@ -415,7 +415,9 @@ def register(app):
         _load_application(f["application_id"])
         url = storage.signed_url(f["path"])
         if url:
-            return redirect(url)
+            resp = redirect(url)
+            resp.headers["Cache-Control"] = "private, max-age=1800"
+            return resp
         return Response(storage.load(f["path"]), mimetype=f["content_type"] or "application/octet-stream",
                         headers={"Content-Disposition": content_disposition(f["filename"])})
 

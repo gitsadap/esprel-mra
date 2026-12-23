@@ -1,6 +1,7 @@
 """คำขอทุกหน้า: ตรวจผู้ใช้/CSRF/บังคับเปลี่ยนรหัส, ตัวแปรกลางของ template, ตัวกรอง"""
 import re
 import secrets
+import time
 
 from flask import flash, g, jsonify, redirect, request, session, url_for
 from markupsafe import Markup, escape
@@ -15,6 +16,7 @@ from scoring import CHECKLIST, ELEMENTS, FOLLOWUP, FTYPES, ITEMS, SECTION_TITLES
 def register(app):
     @app.before_request
     def before():
+        g.t0 = time.perf_counter()
         g.user = None
         if request.endpoint == "static":      # ไฟล์ CSS/JS/รูป ไม่ต้องใช้ฐานข้อมูล
             return None
@@ -38,6 +40,28 @@ def register(app):
                     return redirect(request.path)
                 ref = request.referrer or ""
                 return redirect(ref if ref.startswith(request.host_url) else url_for("home"))
+
+    @app.after_request
+    def timing(resp):
+        """Server-Timing (ดูได้ใน DevTools → Network) + บันทึกคำขอที่ช้าลง log ของ Vercel"""
+        t0 = g.get("t0")
+        if t0 is None:
+            return resp
+        ms = (time.perf_counter() - t0) * 1000
+        db = g.get("db")
+        q, dbt = (db.stats[0], db.stats[1] * 1000) if db is not None else (0, 0.0)
+        resp.headers["Server-Timing"] = f'app;dur={ms:.0f}, db;dur={dbt:.0f};desc="{q} queries"'
+        # ส่วนหัวความปลอดภัยพื้นฐาน
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if config.ON_VERCEL:
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        if g.get("user") and resp.mimetype == "text/html":
+            resp.headers.setdefault("Cache-Control", "private, no-store")   # หน้าที่มีข้อมูลส่วนบุคคล ไม่ให้แคชร่วม
+        if ms > config.SLOW_REQUEST_MS:
+            print(f"[slow] {request.method} {request.path} {ms:.0f}ms db={dbt:.0f}ms queries={q}", flush=True)
+        return resp
 
     @app.context_processor
     def inject():

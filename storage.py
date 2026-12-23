@@ -2,11 +2,25 @@
 ทุกไฟล์ดาวน์โหลดผ่านแอปซึ่งตรวจสิทธิ์ก่อนเสมอ"""
 import os
 import re
+import threading
+import time
 
 import config
 
 USE_SUPABASE = bool(config.SUPABASE_URL and config.SUPABASE_SERVICE_KEY)
 LOCAL_DIR = os.path.join(config.INSTANCE, "files")
+
+
+_session = None
+
+
+def _http():
+    """เชื่อมต่อ Supabase แบบ keep-alive (ไม่ต้องเปิด TLS ใหม่ทุกครั้ง)"""
+    global _session
+    if _session is None:
+        import requests
+        _session = requests.Session()
+    return _session
 
 
 def _headers(extra=None):
@@ -41,9 +55,8 @@ def save(path, data, content_type="application/octet-stream"):
     """บันทึกไฟล์ คืน key ที่ใช้จริง (ต้องเก็บค่าที่คืนนี้ไว้ในฐานข้อมูล)"""
     path = safe_key(path)
     if USE_SUPABASE:
-        import requests
         url = f"{config.SUPABASE_URL}/storage/v1/object/{config.STORAGE_BUCKET}/{path}"
-        r = requests.post(url, data=data, headers=_headers({"Content-Type": content_type, "x-upsert": "true"}),
+        r = _http().post(url, data=data, headers=_headers({"Content-Type": content_type, "x-upsert": "true"}),
                           timeout=30)
         if r.status_code >= 300:
             raise RuntimeError(f"อัปโหลดไฟล์ไม่สำเร็จ ({r.status_code}): {r.text[:200]}")
@@ -58,9 +71,8 @@ def save(path, data, content_type="application/octet-stream"):
 def load(path):
     path = _safe(path)
     if USE_SUPABASE:
-        import requests
         url = f"{config.SUPABASE_URL}/storage/v1/object/{config.STORAGE_BUCKET}/{path}"
-        r = requests.get(url, headers=_headers(), timeout=30)
+        r = _http().get(url, headers=_headers(), timeout=30)
         if r.status_code >= 300:
             raise FileNotFoundError(path)
         return r.content
@@ -68,14 +80,33 @@ def load(path):
         return f.read()
 
 
-def signed_url(path, expires=3600):
-    """URL ชั่วคราวสำหรับแสดงรูป (เฉพาะ Supabase) — คืน None เมื่อเก็บไฟล์ในเครื่อง"""
+_signed = {}                 # path -> (url, หมดอายุเมื่อ) ใช้ซ้ำในเครื่องเดียวกัน ลดการเรียก Supabase ทุกครั้งที่เปิดรูป
+_signed_lock = threading.Lock()
+
+
+def signed_url(path, expires=7200):
+    """URL ชั่วคราวสำหรับแสดงรูป (เฉพาะ Supabase) — คืน None เมื่อเก็บไฟล์ในเครื่อง
+    ใช้ URL เดิมซ้ำได้จนเหลืออายุไม่ถึง 40 นาที (หน้าเว็บให้เบราว์เซอร์จำ redirect ไว้ 30 นาที)"""
     if not USE_SUPABASE:
         return None
-    import requests
     path = _safe(path)
+    now_ = time.time()
+    with _signed_lock:
+        hit = _signed.get(path)
+        if hit and hit[1] - now_ > 2400:
+            return hit[0]
+    url = _sign(path, expires)
+    if url:
+        with _signed_lock:
+            if len(_signed) > 5000:
+                _signed.clear()
+            _signed[path] = (url, now_ + expires)
+    return url
+
+
+def _sign(path, expires):
     url = f"{config.SUPABASE_URL}/storage/v1/object/sign/{config.STORAGE_BUCKET}/{path}"
-    r = requests.post(url, json={"expiresIn": expires}, headers=_headers(), timeout=15)
+    r = _http().post(url, json={"expiresIn": expires}, headers=_headers(), timeout=15)
     if r.status_code >= 300:
         return None
     return f"{config.SUPABASE_URL}/storage/v1{r.json().get('signedURL')}"
@@ -83,10 +114,11 @@ def signed_url(path, expires=3600):
 
 def delete(path):
     path = _safe(path)
+    with _signed_lock:
+        _signed.pop(path, None)
     if USE_SUPABASE:
-        import requests
         url = f"{config.SUPABASE_URL}/storage/v1/object/{config.STORAGE_BUCKET}"
-        requests.delete(url, json={"prefixes": [path]}, headers=_headers(), timeout=15)
+        _http().delete(url, json={"prefixes": [path]}, headers=_headers(), timeout=15)
         return
     try:
         os.remove(os.path.join(LOCAL_DIR, path))

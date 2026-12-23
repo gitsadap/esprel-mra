@@ -191,7 +191,9 @@ def register(app):
             abort(403)
         url = storage.signed_url(att["path"])
         if url:
-            return redirect(url)
+            resp = redirect(url)
+            resp.headers["Cache-Control"] = "private, max-age=1800"   # เบราว์เซอร์จำไว้ 30 นาที ไม่ต้องถามระบบซ้ำ
+            return resp
         try:
             data = storage.load(att["path"])
         except FileNotFoundError:

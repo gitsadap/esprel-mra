@@ -3,6 +3,8 @@
 import os
 import re
 import sqlite3
+import threading
+import time
 from datetime import datetime
 
 from flask import g
@@ -247,6 +249,14 @@ CREATE INDEX IF NOT EXISTS ix_audits_year ON audits(year_be);
 CREATE INDEX IF NOT EXISTS ix_assessor_user ON assessors(user_id);
 CREATE INDEX IF NOT EXISTS ix_observer_user ON audit_observers(user_id);
 CREATE INDEX IF NOT EXISTS ix_observer_notes ON observer_notes(audit_id);
+CREATE INDEX IF NOT EXISTS ix_app_files_app ON app_files(application_id);
+CREATE INDEX IF NOT EXISTS ix_applications_year ON applications(year_be, status);
+CREATE INDEX IF NOT EXISTS ix_reports_audit ON reports(audit_id);
+CREATE INDEX IF NOT EXISTS ix_audits_lab ON audits(lab_id);
+CREATE INDEX IF NOT EXISTS ix_labs_owner ON labs(owner_user_id);
+CREATE INDEX IF NOT EXISTS ix_lab_members_user ON lab_members(user_id);
+CREATE INDEX IF NOT EXISTS ix_audit_team_user ON audit_team(user_id);
+CREATE INDEX IF NOT EXISTS ix_assignments_user ON assignments(user_id);
 """
 
 TABLES = ["users", "labs", "lab_members", "audits", "applications", "app_files", "audit_team", "audit_observers", "observer_notes", "assignments", "responses",
@@ -308,14 +318,44 @@ def _dict_factory(cursor, row):
 _Q = re.compile(r"\?")
 
 
+def _pg_connect():
+    import psycopg
+    from psycopg.rows import dict_row
+    # prepare_threshold=None: จำเป็นกับ Supabase transaction pooler (port 6543)
+    return psycopg.connect(config.DATABASE_URL, row_factory=dict_row, prepare_threshold=None, connect_timeout=10)
+
+
+# Postgres: ใช้การเชื่อมต่อเดิมซ้ำข้ามคำขอ (ต่อเธรด) — ประหยัดเวลาเชื่อมต่อ+TLS+ยืนยันตัวตนทุกคำขอบน Vercel
+# (Vercel Fluid compute รับหลายคำขอพร้อมกันในเครื่องเดียว จึงแยกการเชื่อมต่อต่อเธรด)
+_tls = threading.local()
+REUSE_MAX_AGE = 240        # วินาที: ต่อใหม่เมื่อการเชื่อมต่อเก่ากว่านี้ (ก่อน pooler ตัดการเชื่อมต่อที่ว่างนาน)
+
+
+def _pooled_pg():
+    con, born = getattr(_tls, "con", None), getattr(_tls, "born", 0)
+    if con is not None and (con.closed or con.broken or time.time() - born > REUSE_MAX_AGE):
+        try:
+            con.close()
+        except Exception:  # noqa: BLE001
+            pass
+        con = None
+    if con is None:
+        con = _pg_connect()
+        _tls.con, _tls.born = con, time.time()
+        return con, True
+    return con, False
+
+
 class DB:
-    def __init__(self):
+    def __init__(self, reuse=False):
+        self.reused = False
+        self.stats = [0, 0.0]          # จำนวน query, เวลารวม (วินาที) — ใช้ใน Server-Timing
         if IS_PG:
-            import psycopg
-            from psycopg.rows import dict_row
-            # prepare_threshold=None: จำเป็นกับ Supabase transaction pooler (port 6543)
-            self.con = psycopg.connect(config.DATABASE_URL, row_factory=dict_row, prepare_threshold=None,
-                                       connect_timeout=10)
+            if reuse:
+                self.con, fresh = _pooled_pg()
+                self.reused = not fresh
+            else:
+                self.con = _pg_connect()
         else:
             os.makedirs(os.path.dirname(config.SQLITE_PATH), exist_ok=True)
             self.con = sqlite3.connect(config.SQLITE_PATH, timeout=20)
@@ -324,14 +364,28 @@ class DB:
             self.con.execute("PRAGMA busy_timeout = 20000")
 
     def execute(self, sql, params=()):
-        if IS_PG:
-            sql = _Q.sub("%s", sql)
-            cur = self.con.execute(sql, tuple(params))
+        t = time.perf_counter()
+        try:
+            if IS_PG:
+                sql = _Q.sub("%s", sql)
+                try:
+                    cur = self.con.execute(sql, tuple(params))
+                except Exception as ex:  # noqa: BLE001
+                    # การเชื่อมต่อที่ใช้ซ้ำหลุดไปแล้ว (pooler ตัด/เครือข่าย) → ต่อใหม่แล้วลองอีกครั้ง เฉพาะ query แรกของคำขอ
+                    import psycopg
+                    if not (self.reused and self.stats[0] == 0 and isinstance(ex, psycopg.OperationalError)):
+                        raise
+                    _tls.con = None
+                    self.con, _ = _pooled_pg()
+                    self.reused = False
+                    cur = self.con.execute(sql, tuple(params))
+            else:
+                cur = self.con.execute(sql, tuple(params))
             rows = cur.fetchall() if cur.description else []
             return Result(rows, cur.rowcount)
-        cur = self.con.execute(sql, tuple(params))
-        rows = cur.fetchall() if cur.description else []
-        return Result(rows, cur.rowcount)
+        finally:
+            self.stats[0] += 1
+            self.stats[1] += time.perf_counter() - t
 
     def insert(self, sql, params=()):
         """INSERT ... แล้วคืนค่า id ใหม่"""
@@ -344,6 +398,14 @@ class DB:
         self.con.rollback()
 
     def close(self):
+        if IS_PG and getattr(_tls, "con", None) is self.con:
+            # คืนการเชื่อมต่อไว้ใช้ซ้ำ: ยกเลิกธุรกรรมที่ค้าง (ถ้ามี) แทนการปิด
+            try:
+                if self.con.info.transaction_status != 0:   # 0 = IDLE
+                    self.con.rollback()
+                return
+            except Exception:  # noqa: BLE001
+                _tls.con = None
         try:
             self.con.close()
         except Exception:  # noqa
@@ -355,7 +417,7 @@ def get_db():
         if not IS_PG and _sqlite_missing():
             # ไฟล์ฐานข้อมูลถูกลบ/ย้ายระหว่างที่โปรแกรมทำงาน → สร้างตารางและบัญชีตั้งต้นใหม่ แทนที่จะเกิดข้อผิดพลาดทุกหน้า
             init_db(force=True)
-        g.db = DB()
+        g.db = DB(reuse=True)
     return g.db
 
 
@@ -413,8 +475,10 @@ def init_db(force=False):
                     pass
             _ensure_columns(db)
             db.commit()
-        for k, v in DEFAULT_SETTINGS.items():
-            db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING", (k, v))
+        have = {r["key"] for r in db.execute("SELECT key FROM settings").fetchall()}
+        for k, v in DEFAULT_SETTINGS.items():      # เพิ่มเฉพาะค่าที่ยังไม่มี (ปกติไม่มี query เพิ่มตอนเริ่มระบบ)
+            if k not in have:
+                db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING", (k, v))
         if not db.execute("SELECT id FROM users LIMIT 1").fetchone():
             db.execute("INSERT INTO users(username,password_hash,full_name,role,auth_source,created_at) VALUES(?,?,?,?,?,?)",
                        ("admin", hash_pw(config.ADMIN_INITIAL_PASSWORD), "ผู้ดูแลระบบ", "admin", "local", now()))

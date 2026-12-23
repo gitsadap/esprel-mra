@@ -28,6 +28,7 @@ from core import (
     team,
 )
 from db import get_db, hash_pw, log, now
+from scoring import compute
 from views.observe import observer_users, save_observers
 
 
@@ -143,24 +144,35 @@ def register(app):
         q += " ORDER BY a.year_be DESC, l.name"
         audits, mine = [], []
         stats = {"labs": 0, "done": 0, "nc_open": 0, "avg": [], "status": dict.fromkeys(STATUS_TH, 0)}
-        for a in db.execute(q, args).fetchall():
-            r1, r2 = summary_for(a["id"])
+        rows = db.execute(q, args).fetchall()
+        # โหลดข้อมูลของทุกห้องในครั้งเดียว (เดิมยิง query 6–7 ครั้งต่อห้อง → หน้าแรกช้าเมื่อมีหลายห้อง)
+        ids = [a["id"] for a in rows]
+        resp = {}          # (audit_id, round) -> {item_id: row}
+        done_n = {}        # (audit_id, round) -> จำนวนองค์ประกอบที่ยืนยันแล้ว
+        my_el = {}         # audit_id -> [องค์ประกอบที่ฉันรับผิดชอบ]
+        for chunk in (ids[i:i + 500] for i in range(0, len(ids), 500)):
+            marks = ",".join("?" * len(chunk))
+            for r in db.execute(f"""SELECT audit_id, round, item_id, score, ftype, followup, carried FROM responses
+                                    WHERE audit_id IN ({marks})""", chunk).fetchall():
+                resp.setdefault((r["audit_id"], r["round"]), {})[r["item_id"]] = r
+            for r in db.execute(f"""SELECT audit_id, round, COUNT(*) n FROM element_status
+                                    WHERE done=1 AND audit_id IN ({marks}) GROUP BY audit_id, round""", chunk).fetchall():
+                done_n[(r["audit_id"], r["round"])] = r["n"]
+            for r in db.execute(f"SELECT audit_id, element FROM assignments WHERE user_id=? AND audit_id IN ({marks})",
+                                [g.user["id"]] + chunk).fetchall():
+                my_el.setdefault(r["audit_id"], []).append(r["element"])
+        for a in rows:
+            res1, res2 = resp.get((a["id"], 1), {}), resp.get((a["id"], 2), {})
+            r1, r2 = compute(res1), compute(res2)
             rnd = current_round(a)
             cur = r2 if rnd == 2 else r1
-            st = element_status(a["id"], rnd)
-            nc_open = 0
             if a["status"] != "r1":
-                r2resp = get_responses(a["id"], 2)
-                for iid, r in get_responses(a["id"], 1).items():
-                    if r["ftype"] == "NC":
-                        f = r2resp.get(iid)
-                        if not f or f["followup"] != "resolved":
-                            nc_open += 1
+                nc_open = sum(1 for iid, r in res1.items()
+                              if r["ftype"] == "NC" and (res2.get(iid) or {}).get("followup") != "resolved")
             else:
                 nc_open = r1["total"]["NC"]
-            asg = assignments(a["id"])
-            my_elements = sorted(e for e, v in asg.items() if v["user_id"] == g.user["id"])
-            row = dict(a=a, r1=r1, r2=r2, rnd=rnd, cur=cur, done=sum(1 for s in st.values() if s["done"]),
+            my_elements = sorted(my_el.get(a["id"], []))
+            row = dict(a=a, r1=r1, r2=r2, rnd=rnd, cur=cur, done=done_n.get((a["id"], rnd), 0),
                        nc_open=nc_open, my_elements=my_elements)
             audits.append(row)
             if my_elements and a["status"] in ("r1", "r2"):

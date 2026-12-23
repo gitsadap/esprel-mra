@@ -18,7 +18,10 @@ INSTANCE = config.INSTANCE
 
 
 def create_app():
-    app = Flask(__name__, instance_path=INSTANCE)
+    # ไฟล์ CSS/JS/ฟอนต์/รูป อยู่ใน public/static → บน Vercel เสิร์ฟจาก CDN โดยตรง (ไม่เรียกฟังก์ชัน Python)
+    # ในเครื่อง Flask เสิร์ฟเองที่ /static เหมือนเดิม
+    app = Flask(__name__, instance_path=INSTANCE, static_folder=os.path.join(config.BASE, "public", "static"),
+                static_url_path="/static")
     os.makedirs(INSTANCE, exist_ok=True)
     secret = config.SECRET_KEY
     if not secret:
@@ -35,6 +38,7 @@ def create_app():
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SECURE=config.ON_VERCEL,
         PERMANENT_SESSION_LIFETIME=60 * 60 * 12,
+        SEND_FILE_MAX_AGE_DEFAULT=7 * 24 * 3600,   # CSS/JS มี ?v= กำกับรุ่นอยู่แล้ว
     )
     dbm.init_db()
     app.teardown_appcontext(dbm.close_db)
