@@ -204,8 +204,11 @@ def register(app):
     @app.route("/healthz")
     def healthz():
         get_db().execute("SELECT 1 x").fetchone()
-        return jsonify(ok=True, db="postgres" if dbm.IS_PG else "sqlite", storage="supabase" if storage.USE_SUPABASE else "local",
-                       ldap=auth_ldap.mode() or False)
+        out = dict(ok=True, db="postgres" if dbm.IS_PG else "sqlite", storage="supabase" if storage.USE_SUPABASE else "local",
+                   ldap=auth_ldap.mode() or False)
+        if request.args.get("gateway"):          # ตรวจว่าแอปบน Vercel เรียกเซิร์ฟเวอร์ NRED ได้หรือไม่
+            out["gateway"] = auth_ldap.gateway_probe()
+        return jsonify(out)
 
     @app.errorhandler(500)
     def server_error(e):

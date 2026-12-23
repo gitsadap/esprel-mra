@@ -75,6 +75,37 @@ def _sign_response(key, nonce, status, body):
     return hmac.new(key, f"{GATEWAY_PROTOCOL}-resp\n{nonce}\n{status}\n{_sha(body)}".encode(), hashlib.sha256).hexdigest()
 
 
+def _gateway_error_text(ex):
+    if isinstance(ex, requests.Timeout):
+        why = "เซิร์ฟเวอร์ NRED ตอบช้าเกินกำหนด"
+    elif isinstance(ex, requests.exceptions.SSLError):
+        why = "ใบรับรอง HTTPS ของเซิร์ฟเวอร์ NRED มีปัญหา"
+    else:
+        why = "เชื่อมต่อเซิร์ฟเวอร์ NRED ไม่ได้ (เครือข่ายหรือเซิร์ฟเวอร์ปิดอยู่)"
+    return f"ติดต่อเซิร์ฟเวอร์ยืนยันตัวตนของมหาวิทยาลัยไม่ได้ ({why}) — ลองใหม่อีกครั้ง หรือแจ้งผู้ดูแลระบบ"
+
+
+_probe_cache = {"t": 0, "v": None}
+
+
+def gateway_probe():
+    """ตรวจจากฝั่งแอป (Vercel) ว่าเรียก NRED /ldap-health ได้หรือไม่ — แคช 30 วินาที (ใช้ใน /healthz?gateway=1)"""
+    if not config.LDAP_GATEWAY_URL:
+        return None
+    if time.time() - _probe_cache["t"] < 30 and _probe_cache["v"]:
+        return _probe_cache["v"]
+    url = config.LDAP_GATEWAY_URL.rsplit("/", 1)[0] + "/ldap-health"
+    t = time.time()
+    try:
+        r = requests.get(url, timeout=(6, 10), allow_redirects=False)
+        ok = r.status_code == 200 and (r.json() or {}).get("ok") is True
+        v = {"ok": ok, "status": r.status_code, "ms": round((time.time() - t) * 1000)}
+    except Exception as ex:  # noqa: BLE001
+        v = {"ok": False, "error": type(ex).__name__, "ms": round((time.time() - t) * 1000)}
+    _probe_cache.update(t=time.time(), v=v)
+    return v
+
+
 def _via_gateway(username, password):
     url = config.LDAP_GATEWAY_URL
     key = (config.LDAP_GATEWAY_KEY or "").encode()
@@ -86,10 +117,20 @@ def _via_gateway(username, password):
     ts, nonce = str(int(time.time())), secrets.token_urlsafe(24)
     headers = {"Content-Type": "application/json", "X-ESPReL-Timestamp": ts, "X-ESPReL-Nonce": nonce,
                "X-ESPReL-Signature": _sign_request(key, ts, nonce, body)}
-    try:
-        r = requests.post(url, data=body, headers=headers, timeout=config.LDAP_TIMEOUT + 4, allow_redirects=False)
-    except requests.RequestException as ex:
-        raise LDAPError("ติดต่อเซิร์ฟเวอร์ยืนยันตัวตนของมหาวิทยาลัยไม่ได้ — ลองใหม่อีกครั้ง") from ex
+    r = None
+    for attempt in (1, 2):      # เครือข่ายสะดุดชั่วคราว (เชื่อมต่อไม่ติด) → ลองใหม่ 1 ครั้ง
+        try:
+            r = requests.post(url, data=body, headers=headers, timeout=(6, config.LDAP_TIMEOUT * 2 + 6),
+                              allow_redirects=False)
+            break
+        except requests.RequestException as ex:
+            print(f"[ldap-gateway] {type(ex).__name__} attempt={attempt}: {str(ex)[:300]}", flush=True)
+            if isinstance(ex, requests.ConnectionError) and not isinstance(ex, requests.Timeout) and attempt == 1:
+                ts, nonce = str(int(time.time())), secrets.token_urlsafe(24)       # ลายเซ็นใหม่ (กันส่งซ้ำ)
+                headers.update({"X-ESPReL-Timestamp": ts, "X-ESPReL-Nonce": nonce,
+                                "X-ESPReL-Signature": _sign_request(key, ts, nonce, body)})
+                continue
+            raise LDAPError(_gateway_error_text(ex)) from ex
     # ยอมรับเฉพาะคำตอบที่ลงลายเซ็นถูกต้องและผูกกับ nonce ของคำขอนี้ (กันเซิร์ฟเวอร์ปลอม/คำตอบปลอม)
     rsig = r.headers.get("X-ESPReL-Signature", "")
     signed = bool(rsig) and hmac.compare_digest(rsig, _sign_response(key, nonce, r.status_code, r.content or b""))
