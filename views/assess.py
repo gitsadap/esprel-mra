@@ -77,6 +77,8 @@ def register(app):
     @app.route("/api/audit/<int:audit_id>/round/<int:rnd>/item/<item_id>", methods=["POST"])
     @roles(*STAFF)
     def api_item(audit_id, rnd, item_id):
+        if rnd not in (1, 2):
+            return jsonify(ok=False, error="ไม่พบรอบการตรวจ"), 404
         a = load_audit(audit_id)
         if not round_editable(a, rnd):
             return jsonify(ok=False, error="รอบนี้ปิดการแก้ไขแล้ว (ออกรายงานแล้ว)"), 409
@@ -135,6 +137,8 @@ def register(app):
     @app.route("/api/audit/<int:audit_id>/round/<int:rnd>/item/<item_id>/photo", methods=["POST"])
     @roles(*STAFF)
     def api_photo(audit_id, rnd, item_id):
+        if rnd not in (1, 2):
+            return jsonify(ok=False, error="ไม่พบรอบการตรวจ"), 404
         a = load_audit(audit_id)
         if not round_editable(a, rnd):
             return jsonify(ok=False, error="รอบนี้ปิดการแก้ไขแล้ว"), 409
@@ -198,6 +202,8 @@ def register(app):
     @app.route("/api/audit/<int:audit_id>/round/<int:rnd>/element/<int:el>/fill", methods=["POST"])
     @roles(*STAFF)
     def api_fill(audit_id, rnd, el):
+        if el not in ELEMENTS or rnd not in (1, 2):
+            return jsonify(ok=False, error="ไม่พบองค์ประกอบ"), 404
         """ให้คะแนนเต็มกับข้อที่ยังไม่ได้ตรวจ (รอบ 1) หรือยืนยันคะแนนที่ยกมา (รอบ 2)"""
         a = load_audit(audit_id)
         if not round_editable(a, rnd):
@@ -235,6 +241,8 @@ def register(app):
     @app.route("/api/audit/<int:audit_id>/round/<int:rnd>/element/<int:el>/done", methods=["POST"])
     @roles(*STAFF)
     def api_done(audit_id, rnd, el):
+        if el not in ELEMENTS or rnd not in (1, 2):
+            return jsonify(ok=False, error="ไม่พบองค์ประกอบ"), 404
         a = load_audit(audit_id)
         if not round_editable(a, rnd):
             return jsonify(ok=False, error="รอบนี้ปิดการแก้ไขแล้ว"), 409
@@ -252,6 +260,8 @@ def register(app):
     @app.route("/api/audit/<int:audit_id>/round/<int:rnd>/element/<int:el>/summary", methods=["POST"])
     @roles(*STAFF)
     def api_el_summary(audit_id, rnd, el):
+        if el not in ELEMENTS or rnd not in (1, 2):
+            return jsonify(ok=False, error="ไม่พบองค์ประกอบ"), 404
         data = request.get_json(force=True) or {}
         db = get_db()
         db.execute("""INSERT INTO element_status(audit_id,round,element,done,summary) VALUES(?,?,?,0,?)
@@ -264,6 +274,8 @@ def register(app):
     @app.route("/audit/<int:audit_id>/round/<int:rnd>/report", methods=["POST"])
     @roles("lead", "admin")
     def make_report(audit_id, rnd):
+        if rnd not in (1, 2):
+            abort(404)
         from reports import build_docx
         a = load_audit(audit_id)
         if rnd == 2 and a["status"] not in ("r2", "r2_reported"):
@@ -277,7 +289,8 @@ def register(app):
         db.commit()
         a = load_audit(audit_id)
         fname, data = build_docx(a, rnd)
-        path = storage.save(f"reports/{audit_id}/{secrets.token_hex(4)}_{fname}", data,
+        # key ใน storage เป็นอักษรอังกฤษเท่านั้น (ชื่อไฟล์ภาษาไทยเก็บใน reports.filename สำหรับดาวน์โหลด)
+        path = storage.save(f"reports/{audit_id}/r{rnd}_{secrets.token_hex(6)}.docx", data,
                             "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         db.insert("INSERT INTO reports(audit_id,round,filename,path,created_by,created_at) VALUES(?,?,?,?,?,?)",
                         (audit_id, rnd, fname, path, g.user["id"], now()))
@@ -307,6 +320,8 @@ def register(app):
     @login_required
     def report_view(audit_id, rnd):
         """รายงานรูปแบบ PDF (A4) — พิมพ์/บันทึกเป็น PDF จากเบราว์เซอร์"""
+        if rnd not in (1, 2):
+            abort(404)
         from reports import build_report_data
         a = load_audit(audit_id)
         if not can_view_audit(a):
@@ -352,6 +367,8 @@ def register(app):
     @app.route("/audit/<int:audit_id>/reopen/<int:rnd>", methods=["POST"])
     @roles("lead", "admin")
     def reopen(audit_id, rnd):
+        if rnd not in (1, 2):
+            abort(404)
         a = load_audit(audit_id)
         db = get_db()
         if rnd == 1 and a["status"] == "r1_reported":
@@ -370,6 +387,8 @@ def register(app):
     @app.route("/audit/<int:audit_id>/round/<int:rnd>/closing")
     @roles(*STAFF)
     def closing(audit_id, rnd):
+        if rnd not in (1, 2):
+            abort(404)
         a = load_audit(audit_id)
         r1, r2 = summary_for(audit_id)
         return render_template("closing.html", a=a, rnd=rnd, r1=r1, r2=r2,

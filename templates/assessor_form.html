@@ -66,7 +66,7 @@
     {% else %}<p class="muted" style="margin:0">{{ 'ยังไม่เคยได้รับมอบหมาย' if a.user_id else 'เปิดสิทธิ์เข้าระบบก่อน จึงจัดเข้าทีมตรวจได้' }}</p>{% endfor %}
   </div>
 </div>
-<form id="del-as" method="post" data-confirm="ลบ {{ a.full_name }} ออกจากทะเบียนผู้ตรวจ? (ข้อมูลส่วนบุคคลและประวัติการอบรมจะถูกลบ)"><input type="hidden" name="action" value="delete"></form>
+<form id="del-as" method="post" data-confirm="ลบ {{ a.full_name|confirm_text }} ออกจากทะเบียนผู้ตรวจ? (ข้อมูลส่วนบุคคลและประวัติการอบรมจะถูกลบ)"><input type="hidden" name="action" value="delete"></form>
 {% endif %}
 </div>
 {% endblock %}

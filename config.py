@@ -1,6 +1,7 @@
 """การตั้งค่าทั้งหมดอ่านจาก Environment Variables (ตั้งใน Vercel → Project → Settings → Environment Variables
 หรือไฟล์ .env สำหรับรันในเครื่อง)"""
 import os
+import time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -20,6 +21,11 @@ def _load_dotenv():
 
 
 _load_dotenv()
+
+# เวลาประเทศไทยทั้งระบบ (เวลาบันทึก, ชื่อไฟล์รายงาน, ปี พ.ศ.) — เซิร์ฟเวอร์ Vercel ใช้ UTC ซึ่งช้ากว่า 7 ชั่วโมง
+os.environ["TZ"] = os.environ.get("APP_TZ") or "ICT-7"   # รูปแบบ POSIX = UTC+7 ไม่ต้องพึ่งไฟล์ tzdata ของเครื่อง
+if hasattr(time, "tzset"):
+    time.tzset()
 
 
 def env(key, default=None):

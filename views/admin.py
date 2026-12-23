@@ -134,7 +134,7 @@ def register(app):
                     if role == "admin" and g.user["role"] != "admin":
                         role = u["role"]
                     db.execute("UPDATE users SET full_name=?, faculty=?, email=?, role=?, active=? WHERE id=?",
-                               (request.form.get("full_name", u["full_name"]), request.form.get("faculty") or None,
+                               ((request.form.get("full_name") or "").strip() or u["full_name"], request.form.get("faculty") or None,
                                 request.form.get("email") or None, role, 1 if request.form.get("active") else 0, uid))
                     email = (request.form.get("email") or "").strip().lower()
                     if email:   # อีเมลบัญชีกับทะเบียนผู้ตรวจต้องตรงกัน
@@ -195,7 +195,7 @@ def register(app):
         path = dbm.get_setting("qr_image")
         if path:
             try:
-                return Response(storage.load(path), mimetype="image/png")
+                return Response(storage.load(path), mimetype="image/jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "image/png")
             except Exception:  # noqa
                 pass
         return send_from_directory(os.path.join(BASE, "static", "img"), "qr_default.png")
@@ -216,8 +216,8 @@ def register(app):
         except OSError:
             pass
         print(tb, flush=True)
-        return render_template("error.html", msg="เกิดข้อผิดพลาดในระบบ",
-                               detail=f"{type(orig).__name__}: {orig}" if is_staff() else None), 500
+        return render_template("error.html", msg="เกิดข้อผิดพลาดในระบบ", when=now(),
+                               detail=f"{type(orig).__name__}: {orig}"[:600] if is_staff() else None), 500
 
     @app.errorhandler(403)
     def forbidden(_e):

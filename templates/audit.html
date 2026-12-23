@@ -273,7 +273,7 @@
 
     <h4 style="margin:14px 0 4px">👁 ผู้สังเกตการณ์ <small class="muted" style="font-weight:400">ดูผล + บันทึกความเห็น ไม่ให้คะแนน</small></h4>
     {% for u in obs %}<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>{{ u.full_name }}</span><small class="muted">{{ u.username }}</small><span class="spacer"></span>
-      {% if is_lead() %}<form method="post" action="{{ url_for('audit_observers', audit_id=a.id) }}" data-confirm="เอา {{ u.full_name }} ออกจากผู้สังเกตการณ์ของการตรวจนี้?" style="margin:0">
+      {% if is_lead() %}<form method="post" action="{{ url_for('audit_observers', audit_id=a.id) }}" data-confirm="เอา {{ u.full_name|confirm_text }} ออกจากผู้สังเกตการณ์ของการตรวจนี้?" style="margin:0">
         <input type="hidden" name="action" value="remove"><input type="hidden" name="user_id" value="{{ u.id }}"><button class="btn sm">เอาออก</button></form>{% endif %}</div>
     {% else %}<div class="muted" style="padding:4px 0">ยังไม่มี</div>{% endfor %}
     {% if is_lead() %}

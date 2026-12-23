@@ -241,7 +241,7 @@ def _display_name(fn):
 
 # ----------------------------------------------------------------- accounts / email helpers
 PW_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
 
 
 def gen_password(n=10):
@@ -352,8 +352,7 @@ def save_upload(fs, prefix, allowed, shrink=True):
         if ctype == "image/jpeg":
             name = re.sub(r"\.(png|webp|heic|heif|jpe?g)$", "", name, flags=re.I) + ".jpg"
     ext = allowed.get(ctype) or IMG_TYPES.get(ctype, "")
-    path = f"{prefix}/{secrets.token_hex(8)}{ext}"
-    storage.save(path, data, ctype)
+    path = storage.save(f"{prefix}/{secrets.token_hex(8)}{ext}", data, ctype)
     return path, name, ctype, len(data)
 
 

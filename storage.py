@@ -1,6 +1,7 @@
 """ที่เก็บไฟล์ (รูปหลักฐาน, รายงาน, QR): Supabase Storage (bucket แบบ private) หรือโฟลเดอร์ในเครื่องตอนพัฒนา
 ทุกไฟล์ดาวน์โหลดผ่านแอปซึ่งตรวจสิทธิ์ก่อนเสมอ"""
 import os
+import re
 
 import config
 
@@ -25,8 +26,20 @@ def _safe(path):
     return path
 
 
-def save(path, data, content_type="application/octet-stream"):
+def safe_key(path):
+    """ชื่อไฟล์ที่ Supabase Storage รับได้: อักษรอังกฤษ/ตัวเลข และ / . _ - เท่านั้น
+    (อักษรไทยหรืออักขระอื่นทำให้ Supabase ตอบ 400 InvalidKey) — ชื่อที่แสดงให้ผู้ใช้เก็บแยกในฐานข้อมูล"""
     path = _safe(path)
+    parts = []
+    for p in path.split("/"):
+        p = re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9._-]+", "_", p)).strip("._") or "file"
+        parts.append(p[:120])
+    return "/".join(parts)
+
+
+def save(path, data, content_type="application/octet-stream"):
+    """บันทึกไฟล์ คืน key ที่ใช้จริง (ต้องเก็บค่าที่คืนนี้ไว้ในฐานข้อมูล)"""
+    path = safe_key(path)
     if USE_SUPABASE:
         import requests
         url = f"{config.SUPABASE_URL}/storage/v1/object/{config.STORAGE_BUCKET}/{path}"

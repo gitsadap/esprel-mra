@@ -3,6 +3,7 @@ import re
 import secrets
 
 from flask import flash, g, jsonify, redirect, request, session, url_for
+from markupsafe import Markup, escape
 
 import auth_ldap
 import config
@@ -33,7 +34,10 @@ def register(app):
                 if is_api():
                     return jsonify(ok=False, error="เซสชันหมดอายุ กรุณารีเฟรชหน้า"), 400
                 flash("เซสชันหมดอายุ กรุณาลองใหม่อีกครั้ง", "error")
-                return redirect(request.path)
+                if request.url_rule and "GET" in request.url_rule.methods:
+                    return redirect(request.path)
+                ref = request.referrer or ""
+                return redirect(ref if ref.startswith(request.host_url) else url_for("home"))
 
     @app.context_processor
     def inject():
@@ -42,6 +46,11 @@ def register(app):
                     thai_date=thai_date, level_of=level_of, is_lead=is_lead, is_staff=is_staff,
                     ITEMS=ITEMS, SECTION_TITLES=SECTION_TITLES, csrf_token=session.get("csrf", ""),
                     file_url=file_url, ldap_enabled=auth_ldap.enabled(), demo_mode=config.SEED_DEMO_USERS)
+
+    @app.template_filter("confirm_text")
+    def confirm_text(v):
+        """ข้อความผู้ใช้ใน data-confirm (กล่องยืนยันแสดงเป็น HTML) — escape สองชั้นกันแทรกสคริปต์"""
+        return Markup(escape(str(escape("" if v is None else v))))
 
     @app.template_filter("short")
     def short_name(name):

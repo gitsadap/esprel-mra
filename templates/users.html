@@ -29,7 +29,7 @@
     <div class="row" style="gap:8px;margin-top:8px;font-size:.88rem">
       {% if u.role == 'lab' %}<span class="muted">ห้องปฏิบัติการ:</span>{% for l in lab_map.get(u.id, []) %}<span class="badge blue">{{ l }}</span>{% else %}<span class="muted">—</span>{% endfor %}{% endif %}
       <span class="spacer"></span>
-      <form method="post" data-confirm="สร้างรหัสผ่านใหม่และส่งไปที่ {{ u.email or u.username }}?"><input type="hidden" name="action" value="resetpw"><input type="hidden" name="uid" value="{{ u.id }}">
+      <form method="post" data-confirm="สร้างรหัสผ่านใหม่และส่งไปที่ {{ (u.email or u.username)|confirm_text }}?"><input type="hidden" name="action" value="resetpw"><input type="hidden" name="uid" value="{{ u.id }}">
         <button class="btn sm">✉ ส่งรหัสผ่านใหม่ทางอีเมล</button></form>
     </div>
     {% endif %}

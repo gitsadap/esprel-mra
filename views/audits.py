@@ -208,7 +208,8 @@ def register(app):
     def audit_delete(audit_id):
         load_audit(audit_id)
         db = get_db()
-        for att in db.execute("SELECT path FROM attachments WHERE audit_id=?", (audit_id,)).fetchall():
+        for att in db.execute("SELECT path FROM attachments WHERE audit_id=? UNION SELECT path FROM reports WHERE audit_id=?",
+                              (audit_id, audit_id)).fetchall():
             storage.delete(att["path"])
         db.execute("UPDATE applications SET audit_id=NULL, status='approved' WHERE audit_id=?", (audit_id,))
         db.execute("DELETE FROM audits WHERE id=?", (audit_id,))

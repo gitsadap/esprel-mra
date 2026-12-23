@@ -43,10 +43,16 @@
     }
   });
 
+  const MAX_UPLOAD = 4.2 * 1024 * 1024;   // Vercel รับคำขอได้ไม่เกิน 4.5 MB
+  window.MAX_UPLOAD = MAX_UPLOAD;
   window.postForm = async function (url, formData) {
+    for (const v of formData.values()) {
+      if (v instanceof Blob && v.size > MAX_UPLOAD) throw new Error(`ไฟล์ ${v.name || ''} ใหญ่เกิน 4 MB — กรุณาลดขนาดไฟล์ (เช่น บีบอัด PDF) แล้วแนบใหม่`);
+    }
     const r = await fetch(url, { method: 'POST', headers: { 'X-CSRF-Token': CSRF }, body: formData, credentials: 'same-origin' });
     let j = {};
     try { j = await r.json(); } catch (e) { }
+    if (r.status === 413) throw new Error('ไฟล์ใหญ่เกินที่ระบบรับได้ (4 MB) — กรุณาลดขนาดไฟล์แล้วแนบใหม่');
     if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
     return j;
   };

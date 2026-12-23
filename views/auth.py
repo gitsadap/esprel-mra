@@ -102,7 +102,7 @@ def _start_session(user, ip):
     session["uid"] = user["id"]
     session["csrf"] = csrf or secrets.token_urlsafe(24)
     nxt = request.args.get("next")
-    if nxt and nxt.startswith("/") and not nxt.startswith("//"):
+    if nxt and nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:   # กัน /\evil.com
         return redirect(nxt)
     return redirect(url_for("home"))
 
@@ -137,6 +137,15 @@ def register(app):
         if request.method == "POST":
             em = request.form.get("email", "").strip().lower()
             db = get_db()
+            ip = client_ip()
+            since = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+            n = db.execute("SELECT COUNT(*) n FROM audit_log WHERE action='forgot' AND detail=? AND created_at>?",
+                           (ip, since)).fetchone()["n"]
+            if n >= 10:      # กันการยิงอีเมลรีเซ็ตรหัสผ่านซ้ำ ๆ
+                flash("ขอตั้งรหัสผ่านใหม่บ่อยเกินไป กรุณาลองใหม่ภายหลัง", "error")
+                return redirect(url_for("forgot"))
+            log(None, "forgot", item_id=em[:120], detail=ip)
+            db.commit()
             u = db.execute("""SELECT * FROM users WHERE (lower(email)=? OR lower(username)=?) AND active=1
                               AND password_hash IS NOT NULL ORDER BY id LIMIT 1""", (em, em)).fetchone()
             if u and (u["email"] or "@" in u["username"]):

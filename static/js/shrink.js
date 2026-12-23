@@ -35,6 +35,12 @@
         } catch (e) { /* ใช้ไฟล์เดิม */ }
         busy--;
       }
+      var big = Array.prototype.filter.call(inp.files || [], function (f) { return f.size > 4.2 * 1024 * 1024; });
+      if (big.length) {
+        alert('ไฟล์ใหญ่เกิน 4 MB: ' + big.map(function (f) { return f.name; }).join(', ') + '\nกรุณาลดขนาดไฟล์ (เช่น บีบอัด PDF) แล้วแนบใหม่');
+        inp.value = '';
+        return;
+      }
       if (inp.dataset.autosubmit) inp.form.submit();
     });
     inp.form.addEventListener('submit', function (e) {

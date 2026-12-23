@@ -208,7 +208,7 @@
 {% endif %}
 </form>
 {% for kind in ('survey', 'signed', 'other') %}{% for f in files.get(kind, []) %}
-<form id="del-{{ f.id }}" method="post" action="{{ url_for('application_file_delete', file_id=f.id) }}" data-confirm="ลบไฟล์ {{ f.filename }}?"></form>
+<form id="del-{{ f.id }}" method="post" action="{{ url_for('application_file_delete', file_id=f.id) }}" data-confirm="ลบไฟล์ {{ f.filename|confirm_text }}?"></form>
 {% endfor %}{% endfor %}
 {% endblock %}
 {% block scripts %}
